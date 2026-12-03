@@ -3,20 +3,112 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>My Advent of AI Slop entry</title>
-    <meta name="description" content="Made for Advent of AI Slop, December 2026." />
+    <title>Grandma's Knitting Corner · Ugly sweater</title>
+    <meta name="description" content="Knit an ugly Christmas sweater stitch by stitch, make it worse with one button, let Grandma judge it, then wear it in a photo." />
+    <meta name="theme-color" content="#173225" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="My Advent of AI Slop entry" />
-    <meta property="og:description" content="Made for Advent of AI Slop, December 2026." />
+    <meta property="og:title" content="Grandma's Knitting Corner · Ugly sweater" />
+    <meta property="og:description" content="Knit an ugly Christmas sweater, press Uglify, and let Grandma tell you what she really thinks." />
     <meta property="og:url" content="%VITE_SITE_URL%/" />
     <meta property="og:image" content="%VITE_SITE_URL%/preview.png" />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A7%B6%3C/text%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./src/style.css" />
     <script type="module" src="./src/badge.ts"></script>
     <script type="module" src="./src/main.ts"></script>
   </head>
   <body>
     <!-- day: the day of December this was made for, 1 to 24. name: the title of that day. -->
     <advent-badge day="2" name="Ugly sweater"></advent-badge>
-    <main id="app"></main>
+    <main id="app">
+      <header class="masthead">
+        <h1>Grandma's Knitting Corner</h1>
+        <p class="lede">Knit a Christmas sweater. Make it worse. Let Grandma judge.</p>
+      </header>
+
+      <div class="workbench">
+        <section class="card stage" aria-label="The sweater">
+          <canvas id="sweater" role="img" aria-label="A knitted Christmas sweater you can paint stitch by stitch"></canvas>
+          <p class="hint">Drag across the sweater to knit with the yarn you picked.</p>
+        </section>
+
+        <div class="side">
+          <section class="card tools" aria-label="Yarn and needles">
+            <h2>Yarn basket</h2>
+            <div id="yarns" class="yarns" role="radiogroup" aria-label="Yarn color"></div>
+            <p id="cursed-note" class="cursed-note" hidden>Grandma doesn't know where these came from.</p>
+            <div class="row" role="radiogroup" aria-label="Needle">
+              <button type="button" class="tool" data-tool="brush" aria-pressed="true">Stitch</button>
+              <button type="button" class="tool" data-tool="chunky" aria-pressed="false">Chunky</button>
+              <button type="button" class="tool" data-tool="fill" aria-pressed="false">Fill</button>
+              <button type="button" id="undo" title="Undo (Ctrl+Z)">Undo</button>
+            </div>
+            <button type="button" id="uglify" class="uglify">Uglify</button>
+            <div class="row">
+              <button type="button" id="ask" class="primary">Ask Grandma</button>
+              <button type="button" id="share">Share link</button>
+            </div>
+            <div class="row small">
+              <button type="button" id="reset">Grandma's original</button>
+              <button type="button" id="blank">Start plain</button>
+            </div>
+          </section>
+
+          <section class="card grandma" aria-label="Grandma's verdict">
+            <svg class="portrait" viewBox="0 0 120 120" aria-hidden="true">
+              <circle cx="60" cy="64" r="44" fill="#d9c7b0" />
+              <circle cx="60" cy="22" r="17" fill="#cfcac4" />
+              <path d="M18 62c0-30 18-44 42-44s42 14 42 44c-8-14-22-22-42-22S26 48 18 62z" fill="#d8d3cc" />
+              <ellipse cx="60" cy="72" rx="34" ry="34" fill="#f2d3bd" />
+              <circle cx="38" cy="84" r="7" fill="#eea9a0" opacity=".7" />
+              <circle cx="82" cy="84" r="7" fill="#eea9a0" opacity=".7" />
+              <g fill="none" stroke="#6b4228" stroke-width="3">
+                <circle cx="46" cy="70" r="10" fill="#fff" fill-opacity=".35" />
+                <circle cx="74" cy="70" r="10" fill="#fff" fill-opacity=".35" />
+                <path d="M56 70h8" />
+              </g>
+              <circle cx="46" cy="71" r="2.6" fill="#3a2418" />
+              <circle cx="74" cy="71" r="2.6" fill="#3a2418" />
+              <path id="brow-l" d="M38 56q8-4 15 0" stroke="#a49d95" stroke-width="2.5" fill="none" stroke-linecap="round" />
+              <path id="brow-r" d="M67 56q7-4 15 0" stroke="#a49d95" stroke-width="2.5" fill="none" stroke-linecap="round" />
+              <path id="mouth" d="M50 92q10 7 20 0" stroke="#a5453c" stroke-width="3" fill="none" stroke-linecap="round" />
+            </svg>
+            <div class="bubble">
+              <p id="verdict" aria-live="polite">This is the one I made for you. Go on, change it. I won't be offended.</p>
+              <div class="score" id="score" hidden>
+                <div class="meter"><span id="meter-fill"></span></div>
+                <p><strong id="score-num">0%</strong> ugly · <span id="rating"></span></p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <section class="card wear" aria-label="Wear it">
+        <div class="wear-head">
+          <div>
+            <h2>Wear it</h2>
+            <p>Pick a photo of yourself (or the dog), drag the sweater into place and save it with Grandma's comment. The photo stays on your device.</p>
+          </div>
+          <label class="file">
+            <input id="photo" type="file" accept="image/*" />
+            <span>Choose a photo</span>
+          </label>
+        </div>
+        <div class="wear-body">
+          <p id="wear-empty" class="wear-empty">No photo yet.</p>
+          <canvas id="wear-canvas" hidden></canvas>
+          <div id="wear-controls" class="wear-controls" hidden>
+            <label>Size <input id="wear-size" type="range" min="15" max="160" value="70" /></label>
+            <label>Tilt <input id="wear-tilt" type="range" min="-35" max="35" value="0" /></label>
+            <button type="button" id="wear-download" class="primary">Save picture</button>
+          </div>
+        </div>
+      </section>
+
+      <footer>Made for <a href="https://advent-of-slop.quesma.com">Advent of AI Slop</a>, Day 2. No grandmas were consulted.</footer>
+    </main>
+    <button type="button" id="mute" class="mute" aria-pressed="false" title="Sound">🔔</button>
+    <div id="toast" class="toast" role="status"></div>
   </body>
 </html>
