@@ -10,8 +10,45 @@ export interface WearOptions {
   controls: HTMLElement;
   sweater: () => HTMLCanvasElement;
   caption: () => string;
-  onSaved: () => void;
+  notify: (message: string) => void;
 }
+
+const FILE_NAME = 'my-ugly-sweater.png';
+
+// Phone photos carry their rotation in EXIF; from-image applies it. Older browsers fall back to an <img>,
+// which applies it by itself in current browsers.
+const loadPhoto = async (file: File): Promise<CanvasImageSource & { width: number; height: number }> => {
+  try {
+    return await createImageBitmap(file, { imageOrientation: 'from-image' });
+  } catch {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      return Object.assign(img, { width: img.naturalWidth, height: img.naturalHeight });
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+};
+
+// The canvas as a PNG Blob, made without waiting, so sharing still counts as part of the tap.
+const pngBlob = (canvas: HTMLCanvasElement): Blob => {
+  const bin = atob(canvas.toDataURL('image/png').split(',')[1] ?? '');
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: 'image/png' });
+};
+
+const canShareFiles = (): boolean => {
+  try {
+    const probe = new File([new Uint8Array(1)], FILE_NAME, { type: 'image/png' });
+    return typeof navigator.canShare === 'function' && navigator.canShare({ files: [probe] });
+  } catch {
+    return false;
+  }
+};
 
 const MAX = 1600;
 
@@ -48,26 +85,28 @@ export const setupWear = (o: WearOptions): { refresh: () => void } => {
     compose(ctx, photo.width, photo.height);
   };
 
-  o.input.addEventListener('change', () => {
+  o.input.addEventListener('change', async () => {
     const file = o.input.files?.[0];
     if (!file) return;
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const k = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
-      photo = document.createElement('canvas');
-      photo.width = Math.round(img.naturalWidth * k);
-      photo.height = Math.round(img.naturalHeight * k);
-      (photo.getContext('2d') as CanvasRenderingContext2D).drawImage(img, 0, 0, photo.width, photo.height);
-      URL.revokeObjectURL(url);
-      cx = 0.5;
-      cy = 0.62;
-      o.empty.hidden = true;
-      o.canvas.hidden = false;
-      o.controls.hidden = false;
-      draw();
-    };
-    img.src = url;
+    let img: CanvasImageSource & { width: number; height: number };
+    try {
+      img = await loadPhoto(file);
+    } catch {
+      o.notify("Grandma couldn't open that picture. Try another one.");
+      return;
+    }
+    const k = Math.min(1, MAX / Math.max(img.width, img.height));
+    photo = document.createElement('canvas');
+    photo.width = Math.round(img.width * k);
+    photo.height = Math.round(img.height * k);
+    (photo.getContext('2d') as CanvasRenderingContext2D).drawImage(img, 0, 0, photo.width, photo.height);
+    if ('close' in img && typeof img.close === 'function') img.close();
+    cx = 0.5;
+    cy = 0.62;
+    o.empty.hidden = true;
+    o.canvas.hidden = false;
+    o.controls.hidden = false;
+    draw();
   });
 
   let dragging: { id: number; x: number; y: number } | null = null;
@@ -132,15 +171,30 @@ export const setupWear = (o: WearOptions): { refresh: () => void } => {
     ctx.font = `bold ${bar * 0.14}px Georgia, serif`;
     ctx.fillStyle = '#8a6a4a';
     ctx.fillText("Grandma's Knitting Corner · Advent of AI Slop, Day 2", pad, h + bar * 0.84);
-    out.toBlob((blob) => {
-      if (!blob) return;
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'my-ugly-sweater.png';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-      o.onSaved();
-    }, 'image/png');
+    const blob = pngBlob(out);
+    if (canShareFiles()) {
+      const file = new File([blob], FILE_NAME, { type: 'image/png' });
+      navigator
+        .share({ files: [file], title: 'My ugly sweater' })
+        .then(() => o.notify('Shared. Grandma would like a copy for the fridge.'))
+        .catch((e: unknown) => {
+          if (!(e instanceof DOMException && e.name === 'AbortError')) o.notify("That didn't work. Try once more.");
+        });
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    const tab = window.open(url, '_blank');
+    if (tab) {
+      o.notify('The picture opened in a new tab. Save it from there.');
+      return;
+    }
+    // pop-ups blocked: fall back to a plain download
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = FILE_NAME;
+    a.click();
+    o.notify(`Downloading ${FILE_NAME}.`);
   });
 
   return {

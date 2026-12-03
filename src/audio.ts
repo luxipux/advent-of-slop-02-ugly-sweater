@@ -1,6 +1,13 @@
 // Jingle bells and stitch clicks, made with Web Audio. Nothing to download.
 
 let ctx: AudioContext | null = null;
+
+// Oscillators stay well inside the audible, nominal range.
+const MAX_FREQ = 11500;
+
+// With reduced motion requested, the page skips the jingling (and Grandma's typewriter, in main.ts).
+const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+export const prefersReducedMotion = (): boolean => reducedMotionQuery.matches;
 let master: GainNode | null = null;
 let muted = false;
 try {
@@ -38,16 +45,19 @@ const ready = (): { ctx: AudioContext; out: GainNode } | null =>
 
 // A small sleigh bell: a few inharmonic partials that ring and fade.
 export const jingle = (volume = 0.12, base = 0): void => {
+  if (prefersReducedMotion()) return;
   const a = ready();
   if (!a) return;
   const t = a.ctx.currentTime;
-  const f = base || 1900 + Math.random() * 1400;
+  const f = Math.min(base || 1900 + Math.random() * 1400, MAX_FREQ);
   for (const [ratio, gain, decay] of [
     [1, 1, 0.35],
     [2.76, 0.5, 0.22],
     [5.4, 0.28, 0.14],
     [8.93, 0.15, 0.09],
   ] as const) {
+    // the higher partials of a high bell would leave the audible range: leave them out
+    if (f * ratio > MAX_FREQ) continue;
     const osc = a.ctx.createOscillator();
     const g = a.ctx.createGain();
     osc.type = 'sine';
@@ -77,7 +87,7 @@ export const click = (): void => {
   src.buffer = noise;
   const filter = a.ctx.createBiquadFilter();
   filter.type = 'bandpass';
-  filter.frequency.value = 2600 + Math.random() * 1200;
+  filter.frequency.value = Math.min(2600 + Math.random() * 1200, MAX_FREQ);
   filter.Q.value = 3;
   const g = a.ctx.createGain();
   g.gain.value = 0.5;
@@ -87,6 +97,7 @@ export const click = (): void => {
 
 // A shake of the whole sleigh, for the Uglify button.
 export const cascade = (): void => {
+  if (prefersReducedMotion()) return;
   for (let i = 0; i < 14; i++) {
     setTimeout(() => jingle(0.16, 1600 + Math.random() * 2000), i * 45 + Math.random() * 30);
   }

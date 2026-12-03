@@ -233,10 +233,25 @@ const undo = (): void => {
   changed();
 };
 
-document.querySelectorAll<HTMLButtonElement>('.tool').forEach((b) => {
-  b.addEventListener('click', () => {
-    state.tool = (b.dataset.tool as Tool) ?? 'brush';
-    document.querySelectorAll('.tool').forEach((t) => t.setAttribute('aria-pressed', String(t === b)));
+const needles = [...document.querySelectorAll<HTMLButtonElement>('.tool')];
+const chooseNeedle = (b: HTMLButtonElement, focus = false): void => {
+  state.tool = (b.dataset.tool as Tool) ?? 'brush';
+  for (const t of needles) {
+    t.setAttribute('aria-checked', String(t === b));
+    t.tabIndex = t === b ? 0 : -1;
+  }
+  if (focus) b.focus();
+  state.dirty = true;
+};
+needles.forEach((b, i) => {
+  b.addEventListener('click', () => chooseNeedle(b));
+  // a radiogroup moves with the arrow keys
+  b.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const next = needles[(i + step + needles.length) % needles.length];
+    if (next) chooseNeedle(next, true);
   });
 });
 
@@ -268,11 +283,12 @@ document.addEventListener('keydown', (e) => {
 // ---------- grandma ----------
 
 let typing = 0;
+const verdictLive = $<HTMLElement>('#verdict-live');
 const say = (text: string, mood = 0.5): void => {
   state.lastVerdict = text;
   clearInterval(typing);
-  verdictEl.textContent = '';
-  portrait?.classList.add('talking');
+  // screen readers get the whole sentence at once; the typewriter below is only for the eyes
+  verdictLive.textContent = text;
   // mood 0 is pleased, 1 is horrified
   const mouth = portrait?.querySelector('#mouth');
   const curve = 7 - mood * 13;
@@ -280,6 +296,13 @@ const say = (text: string, mood = 0.5): void => {
   const lift = mood * 5;
   portrait?.querySelector('#brow-l')?.setAttribute('d', `M38 ${56 - lift}q8 -4 15 ${lift}`);
   portrait?.querySelector('#brow-r')?.setAttribute('d', `M67 ${56}q7 -4 15 ${-lift}`);
+  if (sound.prefersReducedMotion()) {
+    portrait?.classList.remove('talking');
+    verdictEl.textContent = text;
+    return;
+  }
+  verdictEl.textContent = '';
+  portrait?.classList.add('talking');
   let i = 0;
   typing = window.setInterval(() => {
     i += 2;
@@ -349,7 +372,7 @@ $('#share').addEventListener('click', async () => {
   sound.jingle(0.12);
 });
 
-// ---------- sound toggle and ambient jingles ----------
+// ---------- sound toggle ----------
 
 const muteBtn = $<HTMLButtonElement>('#mute');
 const showMute = (): void => {
@@ -365,19 +388,6 @@ muteBtn.addEventListener('click', () => {
 });
 showMute();
 
-let travelled = 0;
-let lastJingle = 0;
-let last: { x: number; y: number } | null = null;
-document.addEventListener('pointermove', (e) => {
-  if (last) travelled += Math.hypot(e.clientX - last.x, e.clientY - last.y);
-  last = { x: e.clientX, y: e.clientY };
-  const now = performance.now();
-  if (travelled > 160 && now - lastJingle > 110) {
-    travelled = 0;
-    lastJingle = now;
-    sound.jingle(0.05);
-  }
-});
 document.addEventListener('pointerdown', () => sound.wake(), { capture: true });
 
 // ---------- wear it ----------
@@ -392,7 +402,7 @@ wear = setupWear({
   controls: $<HTMLElement>('#wear-controls'),
   sweater: () => sweaterImage(state.grid, 18),
   caption: () => lastShort,
-  onSaved: () => toast('Saved. Grandma would like a copy for the fridge.'),
+  notify: toast,
 });
 
 // ---------- start ----------
